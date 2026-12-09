@@ -24,25 +24,55 @@ jobs:
         run: |
           mkdir -p dist
           headers=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json")
-          user_json=$(curl --fail --retry 3 -sS "${headers[@]}" "https://api.github.com/users/${GITHUB_REPOSITORY_OWNER}")
           repos_json=$(curl --fail --retry 3 -sS "${headers[@]}" "https://api.github.com/users/${GITHUB_REPOSITORY_OWNER}/repos?per_page=100&sort=updated")
 
-          public_repos=$(jq -r '.public_repos' <<<"$user_json")
-          followers=$(jq -r '.followers' <<<"$user_json")
-          public_gists=$(jq -r '.public_gists' <<<"$user_json")
           stars=$(jq '[.[].stargazers_count] | add // 0' <<<"$repos_json")
+          commits=0
+          contributed_to=0
+          headers_file=$(mktemp)
+          body_file=$(mktemp)
+          trap 'rm -f "$headers_file" "$body_file"' EXIT
+
+          while IFS= read -r repo; do
+            status=$(curl --retry 3 -sS -o "$body_file" -D "$headers_file" -w '%{http_code}' \
+              "${headers[@]}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY_OWNER}/${repo}/commits?author=${GITHUB_REPOSITORY_OWNER}&per_page=1")
+
+            if [[ "$status" == "409" ]]; then
+              continue
+            elif [[ "$status" != "200" ]]; then
+              echo "::error::Could not retrieve commits for ${repo} (HTTP ${status})"
+              cat "$body_file"
+              exit 1
+            fi
+
+            repo_commits=$(grep -i '^link:' "$headers_file" | grep -oE 'page=[0-9]+>; rel="last"' | tail -n 1 | cut -d= -f2 | cut -d\> -f1 || true)
+            if [[ -z "$repo_commits" ]]; then
+              repo_commits=$(jq 'length' "$body_file")
+            fi
+            commits=$((commits + repo_commits))
+            if (( repo_commits > 0 )); then
+              contributed_to=$((contributed_to + 1))
+            fi
+          done < <(jq -r '.[].name' <<<"$repos_json")
+
+          pull_requests=$(curl --fail --retry 3 -sS "${headers[@]}" \
+            "https://api.github.com/search/issues?q=author%3A${GITHUB_REPOSITORY_OWNER}+type%3Apr" | jq -r '.total_count')
+          issues=$(curl --fail --retry 3 -sS "${headers[@]}" \
+            "https://api.github.com/search/issues?q=author%3A${GITHUB_REPOSITORY_OWNER}+type%3Aissue" | jq -r '.total_count')
 
           cat > dist/stats.svg <<EOF
-          <svg width="360" height="150" viewBox="0 0 360 150" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+          <svg width="576.5" height="120" viewBox="0 0 576.5 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
             <title id="title">${GITHUB_REPOSITORY_OWNER}'s GitHub stats</title>
-            <desc id="desc">${public_repos} repositories, ${followers} followers, ${stars} stars</desc>
-            <rect x="0.5" y="0.5" width="359" height="149" rx="4.5" fill="#191622" stroke="#e4e2e2"/>
+            <desc id="desc">${stars} stars, ${commits} commits, ${pull_requests} pull requests, ${issues} issues, contributed to ${contributed_to} repositories</desc>
+            <rect x="0.5" y="0.5" width="575.5" height="119" rx="4.5" fill="#191622" stroke="#e4e2e2"/>
             <text x="25" y="35" fill="#FF79C6" font-family="Segoe UI,Ubuntu,Sans-Serif" font-size="18" font-weight="600">${GITHUB_REPOSITORY_OWNER}'s GitHub Stats</text>
             <g fill="#E1E1E6" font-family="Segoe UI,Ubuntu,Sans-Serif" font-size="14">
-              <text x="25" y="70"><tspan fill="#858585">Repositories:</tspan> ${public_repos}</text>
-              <text x="25" y="95"><tspan fill="#858585">Followers:</tspan> ${followers}</text>
-              <text x="25" y="120"><tspan fill="#858585">Stars:</tspan> ${stars}</text>
-              <text x="220" y="70"><tspan fill="#858585">Public gists:</tspan> ${public_gists}</text>
+              <text x="25" y="70"><tspan fill="#858585">Total Stars:</tspan> ${stars}</text>
+              <text x="210" y="70"><tspan fill="#858585">Total Commits:</tspan> ${commits}</text>
+              <text x="410" y="70"><tspan fill="#858585">Total PRs:</tspan> ${pull_requests}</text>
+              <text x="25" y="98"><tspan fill="#858585">Total Issues:</tspan> ${issues}</text>
+              <text x="210" y="98"><tspan fill="#858585">Contributed to:</tspan> ${contributed_to} repositories</text>
             </g>
           </svg>
           EOF

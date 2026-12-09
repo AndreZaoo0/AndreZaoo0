@@ -40,6 +40,7 @@
 <div data-importer="stats" align="left">
   <img src="https://raw.githubusercontent.com/AndreZaoo0/AndreZaoo0/stats-output/stats.svg" height="150" alt="GitHub stats" />
   <img src="https://raw.githubusercontent.com/AndreZaoo0/AndreZaoo0/languages-output/languages.svg?locale=pt-br&hide_title=false&layout=compact&card_width=320&langs_count=10&theme=omni&hide_border=false&order=2" height="150" alt="languages graph" />
+  <img src="https://stable-github-profile-trophy.vercel.app/?username=AndreZaoo0&theme=dracula&no-bg=true&no-frame=true&row=1&column=6" height="150" alt="GitHub trophy card" />
 </div>
 
 ###
