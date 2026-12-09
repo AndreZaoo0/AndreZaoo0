@@ -24,7 +24,6 @@ jobs:
           card: stats
           options: username=${{ github.repository_owner }}&show_icons=true&include_all_commits=true&count_private=false&theme=omni&hide_border=false&hide_title=false
           path: dist/stats.svg
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: reject error cards
         run: |
