@@ -24,8 +24,14 @@ jobs:
           card: stats
           options: username=${{ github.repository_owner }}&show_icons=true&include_all_commits=true&count_private=false&theme=omni&hide_border=false&hide_title=false
           path: dist/stats.svg
-          token: ${{ secrets.PROFILE_STATS_TOKEN }}
-          fail_on_error: true
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: reject error cards
+        run: |
+          if grep -q "Something went wrong" dist/stats.svg; then
+            echo "::error::GitHub rejected the readme stats request"
+            exit 1
+          fi
 
       - name: push stats.svg to the output branch
         uses: crazy-max/ghaction-github-pages@v3.1.0
