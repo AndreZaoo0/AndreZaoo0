@@ -19,18 +19,33 @@ jobs:
 
     steps:
       - name: generate stats.svg
-        uses: readme-tools/github-readme-stats-action@v1
-        with:
-          card: stats
-          options: username=${{ github.repository_owner }}&show_icons=true&include_all_commits=true&count_private=false&theme=omni&hide_border=false&hide_title=false
-          path: dist/stats.svg
-
-      - name: reject error cards
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if grep -q "Something went wrong" dist/stats.svg; then
-            echo "::error::GitHub rejected the readme stats request"
-            exit 1
-          fi
+          mkdir -p dist
+          headers=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json")
+          user_json=$(curl --fail --retry 3 -sS "${headers[@]}" "https://api.github.com/users/${GITHUB_REPOSITORY_OWNER}")
+          repos_json=$(curl --fail --retry 3 -sS "${headers[@]}" "https://api.github.com/users/${GITHUB_REPOSITORY_OWNER}/repos?per_page=100&sort=updated")
+
+          public_repos=$(jq -r '.public_repos' <<<"$user_json")
+          followers=$(jq -r '.followers' <<<"$user_json")
+          public_gists=$(jq -r '.public_gists' <<<"$user_json")
+          stars=$(jq '[.[].stargazers_count] | add // 0' <<<"$repos_json")
+
+          cat > dist/stats.svg <<EOF
+          <svg width="360" height="150" viewBox="0 0 360 150" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+            <title id="title">${GITHUB_REPOSITORY_OWNER}'s GitHub stats</title>
+            <desc id="desc">${public_repos} repositories, ${followers} followers, ${stars} stars</desc>
+            <rect x="0.5" y="0.5" width="359" height="149" rx="4.5" fill="#191622" stroke="#e4e2e2"/>
+            <text x="25" y="35" fill="#FF79C6" font-family="Segoe UI,Ubuntu,Sans-Serif" font-size="18" font-weight="600">${GITHUB_REPOSITORY_OWNER}'s GitHub Stats</text>
+            <g fill="#E1E1E6" font-family="Segoe UI,Ubuntu,Sans-Serif" font-size="14">
+              <text x="25" y="70"><tspan fill="#858585">Repositories:</tspan> ${public_repos}</text>
+              <text x="25" y="95"><tspan fill="#858585">Followers:</tspan> ${followers}</text>
+              <text x="25" y="120"><tspan fill="#858585">Stars:</tspan> ${stars}</text>
+              <text x="220" y="70"><tspan fill="#858585">Public gists:</tspan> ${public_gists}</text>
+            </g>
+          </svg>
+          EOF
 
       - name: push stats.svg to the output branch
         uses: crazy-max/ghaction-github-pages@v3.1.0
